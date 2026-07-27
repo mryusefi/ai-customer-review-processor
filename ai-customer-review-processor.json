@@ -1,0 +1,361 @@
+{
+  "name": "ai-customer-review-processor",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sentiment",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -400,
+        384
+      ],
+      "id": "b3f9e06b-347f-4de9-a6da-8a8a7c5f635f",
+      "name": "Webhook",
+      "webhookId": "bcb97500-24dd-46b2-85ca-ab5077a30948"
+    },
+    {
+      "parameters": {
+        "model": "=llama3.2:3b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        128,
+        480
+      ],
+      "id": "805da358-83d3-4041-8101-b88c43416dc6",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "46f18ce0-2415-4f51-850a-2b27a90fa111",
+              "name": "final_sentiment",
+              "value": "={{ JSON.parse($json.text).sentiment }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        256
+      ],
+      "id": "45669343-b0a9-4cb2-ae61-d6449bb66252",
+      "name": "Parse Model response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a7cef2d5-38cf-4d7e-a363-5a1b3717f287",
+              "leftValue": "={{ $json.final_sentiment }}",
+              "rightValue": "negative",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        480
+      ],
+      "id": "6b8a838a-a396-4c86-9ba0-896af110deed",
+      "name": "Is Negative Sentiment"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"name\":  \"{{ $json.body.name }}\",\n  \"email\": \"{{ $json.body.email }}\",\n  \"review\": \"{{ $json.body.review }}\",\n  \"prompt\" : \"Analyze the following text for sentiment (positive, negative, neutral). Reply with ONLY a raw JSON object. Do not include any markdown formatting, no backticks, and no explanatory text. Format: {sentiment:positive} . Review: {{ $json.body.review }}\"\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -176,
+        384
+      ],
+      "id": "50c189e5-e191-4546-bbf1-4f3d9eb5a5b3",
+      "name": "Parse Request Body"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        48,
+        256
+      ],
+      "id": "c92f917a-718f-4969-a9ba-466a01344f15",
+      "name": "Analyze Review Sentiment",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        624,
+        368
+      ],
+      "id": "b5e5de07-d8be-4491-b4a6-2f54afefbdfa",
+      "name": "Merge Review & Sentiment",
+      "alwaysOutputData": false,
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.ALERT_EMAIL }}",
+        "subject": "Negative Review Alert: Action Required",
+        "message": "=A negative customer review has been detected:\nReview: {{ $json.review }} \nSentiment: {{ $json.final_sentiment }} \nTime: {{ $now.format('yyyy-MM-dd HH:mm') }}  \nPlease take immediate action to address this issue.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1072,
+        480
+      ],
+      "id": "2b2011f8-761d-4477-a4ea-be51804def38",
+      "name": "Send Negative Review Alert",
+      "webhookId": "52715547-c03f-43fb-9fe0-754b00c3d5f9",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.GOOGLE_SHEETS_ID }}",
+        "sheetName": "={{ $env.GOOGLE_SHEETS_SHEET_NAME || 'Sheet1' }}",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.name }}",
+            "Sentiment": "={{ $json.final_sentiment }}",
+            "Email": "={{ $json.email }}",
+            "Review": "={{ $json.review }}",
+            "Date": "={{ $now }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Sentiment",
+              "displayName": "Sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Review",
+              "displayName": "Review",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        848,
+        288
+      ],
+      "id": "990ee0b6-2a84-46c9-a947-59cabea80ba5",
+      "name": "Save to Google Sheets",
+      "retryOnFail": false,
+      "notesInFlow": false,
+      "alwaysOutputData": false,
+      "executeOnce": false,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Request Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analyze Review Sentiment",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Model response": {
+      "main": [
+        [
+          {
+            "node": "Merge Review & Sentiment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Negative Sentiment": {
+      "main": [
+        [
+          {
+            "node": "Send Negative Review Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Request Body": {
+      "main": [
+        [
+          {
+            "node": "Analyze Review Sentiment",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge Review & Sentiment",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Analyze Review Sentiment": {
+      "main": [
+        [
+          {
+            "node": "Parse Model response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Review & Sentiment": {
+      "main": [
+        [
+          {
+            "node": "Is Negative Sentiment",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "YOUR_INSTANCE_ID"
+  },
+  "tags": []
+}

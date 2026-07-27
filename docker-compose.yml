@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  n8n:
+    image: n8n-io/n8n:latest
+    container_name: ai-review-processor
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-change-me}
+      - ALERT_EMAIL=${ALERT_EMAIL:-support@company.com}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - GOOGLE_SHEETS_ID=${GOOGLE_SHEETS_ID}
+      - GOOGLE_SHEETS_SHEET_NAME=${GOOGLE_SHEETS_SHEET_NAME:-Sheet1}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./ai-customer-review-processor.json:/home/node/.n8n/workflows/ai-customer-review-processor.json:ro
+    restart: unless-stopped
+
+volumes:
+  n8n_data:
